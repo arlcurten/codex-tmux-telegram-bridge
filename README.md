@@ -12,6 +12,125 @@ change Codex authentication/model settings, or approve permissions. The Codex
 CLI already running inside tmux remains the source of truth, and attaching over
 SSH shows the same conversation.
 
+## 第一次設定
+
+以下步驟只需要做一次。
+
+### 1. 準備名稱為 `codex` 的 tmux session
+
+如果現有的 Codex 已經在 `codex` session 裡執行，可以跳過建立步驟。
+一般 tmux 預設 socket 的建立方式是：
+
+```bash
+tmux new -s codex
+codex
+```
+
+按 `Ctrl+B`、再按 `D` 可以 detach。之後回到同一個 Codex session：
+
+```bash
+tmux attach -t '=codex'
+```
+
+Bridge 要求這個 session 只有一個 live pane。可用以下命令確認：
+
+```bash
+tmux list-panes -s -t '=codex' \
+  -F 'pane=#{pane_id} session=#{session_name} command=#{pane_current_command}'
+```
+
+如果你是用 `tmux -L codex new -s codex` 建立 session，後面的
+`TMUX_SOCKET` 要填 `codex`，而不是 `default`。
+
+### 2. 建立 Telegram bot
+
+1. 在 Telegram 打開官方 `@BotFather`。
+2. 傳送 `/newbot`，依指示設定名稱與以 `bot` 結尾的 username。
+3. 保存 BotFather 提供的完整 token；格式是 `數字:密鑰`。
+4. 用 bot 的 `@username` 打開私人聊天，按 **Start** 或傳送 `/start`。
+
+`Payments` 是選配的收款功能，本 bridge 不需要設定。不要把 bot token
+貼到 Telegram 訊息、issue 或 Git commit。
+
+### 3. 安裝 bridge
+
+```bash
+cd ~/modelcorp/codex-tmux-telegram-bridge
+python3 -m venv .venv
+.venv/bin/python -m pip install -e .
+cp .env.example .env
+chmod 600 .env
+```
+
+編輯 `.env`，先填入 BotFather token，並指定 tmux target：
+
+```dotenv
+TELEGRAM_BOT_TOKEN=1234567890:replace-with-the-complete-token
+TELEGRAM_ALLOWED_USER_ID=
+TELEGRAM_CHAT_ID=
+
+TMUX_SOCKET=default
+TMUX_SESSION=codex
+```
+
+如果你是用 `tmux -L codex ...` 建立 tmux，請改成
+`TMUX_SOCKET=codex`。
+
+### 4. 自動取得 Telegram user ID 與 chat ID
+
+確認已經在 bot 私人聊天傳過 `/start`，再執行：
+
+```bash
+.venv/bin/python scripts/configure_telegram_ids.py --env-file .env
+```
+
+工具只會選擇最新的私人 `/start`，將 user ID 與 chat ID 寫回 `.env`，
+不會顯示 token。
+
+### 5. 驗證設定
+
+```bash
+.venv/bin/codex-tmux-telegram-bridge --env-file .env --check
+```
+
+成功時會看到：
+
+```text
+configuration valid; exact target is pane %...
+```
+
+`--check` 只檢查設定與 tmux target，不會向 Codex 輸入文字。
+
+## 日常啟動與操作
+
+每次要使用 bridge 時，在 Codex tmux 以外的另一個 SSH terminal 執行：
+
+```bash
+cd ~/modelcorp/codex-tmux-telegram-bridge
+.venv/bin/codex-tmux-telegram-bridge --env-file .env
+```
+
+看到以下訊息後保持程序運行：
+
+```text
+bridge started for tmux session codex
+```
+
+現在可以在 bot 的私人 Telegram 聊天使用：
+
+- 普通文字：直接送進現有 Codex session；Codex 工作中也可以傳送 steering。
+- `/status`：確認 bridge、tmux session 與 Codex pane。
+- `/tail`：立即查看最近的 Codex terminal 輸出。
+- `/interrupt`：在 Codex 明確顯示 active work 時送出 Ctrl+C。
+- `/help`：顯示命令列表。
+
+停止 bridge：回到執行 bridge 的 terminal 按 `Ctrl+C`。這只會停止 Telegram
+bridge，不會停止或重啟 tmux/Codex。要回到同一個 Codex terminal：
+
+```bash
+tmux attach -t '=codex'
+```
+
 ## What it does
 
 - Forwards authorized private text through tmux `load-buffer` and
@@ -27,90 +146,8 @@ SSH shows the same conversation.
   the pane before input.
 
 Runtime dependencies are Python 3.10+ and tmux. The bridge uses only Python's
-standard library.
-
-## 1. Create the Telegram bot and IDs
-
-1. Open the official `@BotFather` chat in Telegram.
-2. Send `/newbot`, choose its name and unique username, and copy the bot token.
-3. Open a **private** chat with the new bot and send `/start`.
-4. Obtain your numeric user/chat IDs. For a one-person private bot chat these
-   are normally the same positive integer. A local `getUpdates` check avoids
-   putting the token in shell history:
-
-   ```bash
-   read -rsp 'Bot token: ' TG_TOKEN; echo
-   curl -sS "https://api.telegram.org/bot${TG_TOKEN}/getUpdates"
-   unset TG_TOKEN
-   ```
-
-   In the latest private message, use `message.from.id` for
-   `TELEGRAM_ALLOWED_USER_ID` and `message.chat.id` for `TELEGRAM_CHAT_ID`.
-
-Treat the bot token as a password. Do not send it through Telegram or commit
-it. Telegram bot chats are not equivalent to local-terminal confidentiality;
-use this bridge on corporate systems only with authorization.
-
-## 2. Prepare the existing Codex tmux session
-
-If the intended session already exists, do not create another one. Confirm it
-contains exactly one pane:
-
-```bash
-tmux -L codex list-panes -s -t '=codex' -F '#{pane_id} #{session_name} #{pane_current_command}'
-```
-
-For a new session, the normal setup is:
-
-```bash
-tmux -L codex new -s codex
-codex
-```
-
-Detach with `Ctrl+B`, then `D`. Return to the identical session later with:
-
-```bash
-tmux -L codex attach -t '=codex'
-```
-
-The bridge never creates, kills, restarts, or detaches this session.
-
-## 3. Install and configure
-
-```bash
-cd codex-tmux-telegram-bridge
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -e .
-cp .env.example .env
-chmod 600 .env
-```
-
-Edit `.env`:
-
-```dotenv
-TELEGRAM_BOT_TOKEN=123456789:replace-me
-TELEGRAM_ALLOWED_USER_ID=123456789
-TELEGRAM_CHAT_ID=123456789
-TMUX_SOCKET=codex
-TMUX_SESSION=codex
-```
-
-Validate the exact tmux target without contacting Telegram or typing into the
-pane:
-
-```bash
-codex-tmux-telegram-bridge --env-file .env --check
-```
-
-Then start the bridge:
-
-```bash
-codex-tmux-telegram-bridge --env-file .env
-```
-
-Stopping this process with `Ctrl+C` or SIGTERM stops only the bridge. tmux and
-Codex remain running.
+standard library. Telegram bot chats are not equivalent to local-terminal
+confidentiality; use this bridge on corporate systems only with authorization.
 
 ## Telegram behavior
 
