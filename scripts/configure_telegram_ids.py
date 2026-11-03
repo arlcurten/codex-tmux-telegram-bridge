@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import tempfile
 from pathlib import Path
 
@@ -21,11 +22,16 @@ def main() -> int:
     token = values.get("TELEGRAM_BOT_TOKEN", "").strip()
     if not token:
         raise SystemExit("TELEGRAM_BOT_TOKEN is missing")
+    if not re.fullmatch(r"\d{8,12}:[A-Za-z0-9_-]{20,}", token):
+        raise SystemExit(
+            "TELEGRAM_BOT_TOKEN has the wrong format; copy the entire "
+            "numbers:secret value from BotFather"
+        )
 
     try:
         updates = TelegramClient(token).get_updates(0, 2)
-    except TelegramError:
-        raise SystemExit("Telegram request failed; check the token and host network") from None
+    except TelegramError as exc:
+        raise SystemExit(f"Telegram request failed: {exc}") from None
 
     starts: list[tuple[int, int, int]] = []
     for update in updates:
