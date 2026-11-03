@@ -12,47 +12,48 @@ change Codex authentication/model settings, or approve permissions. The Codex
 CLI already running inside tmux remains the source of truth, and attaching over
 SSH shows the same conversation.
 
-## 第一次設定
+## First-time setup
 
-以下步驟只需要做一次。
+Complete these steps once.
 
-### 1. 準備名稱為 `codex` 的 tmux session
+### 1. Prepare the `codex` tmux session
 
-如果現有的 Codex 已經在 `codex` session 裡執行，可以跳過建立步驟。
-一般 tmux 預設 socket 的建立方式是：
+If Codex is already running in a session named `codex`, skip the creation
+step. To create the session on tmux's default socket:
 
 ```bash
 tmux new -s codex
 codex
 ```
 
-按 `Ctrl+B`、再按 `D` 可以 detach。之後回到同一個 Codex session：
+Press `Ctrl+B`, then `D` to detach. To return to the same Codex session later:
 
 ```bash
 tmux attach -t '=codex'
 ```
 
-Bridge 要求這個 session 只有一個 live pane。可用以下命令確認：
+The bridge requires this session to have exactly one live pane. Check it with:
 
 ```bash
 tmux list-panes -s -t '=codex' \
   -F 'pane=#{pane_id} session=#{session_name} command=#{pane_current_command}'
 ```
 
-如果你是用 `tmux -L codex new -s codex` 建立 session，後面的
-`TMUX_SOCKET` 要填 `codex`，而不是 `default`。
+If you created the session with `tmux -L codex new -s codex`, set
+`TMUX_SOCKET=codex` instead of `TMUX_SOCKET=default` below.
 
-### 2. 建立 Telegram bot
+### 2. Create a Telegram bot
 
-1. 在 Telegram 打開官方 `@BotFather`。
-2. 傳送 `/newbot`，依指示設定名稱與以 `bot` 結尾的 username。
-3. 保存 BotFather 提供的完整 token；格式是 `數字:密鑰`。
-4. 用 bot 的 `@username` 打開私人聊天，按 **Start** 或傳送 `/start`。
+1. Open the official `@BotFather` account in Telegram.
+2. Send `/newbot`, then choose a display name and a username ending in `bot`.
+3. Save the complete token from BotFather. Its format is `numbers:secret`.
+4. Open a private chat with the bot by its `@username`, then press **Start**
+   or send `/start`.
 
-`Payments` 是選配的收款功能，本 bridge 不需要設定。不要把 bot token
-貼到 Telegram 訊息、issue 或 Git commit。
+The BotFather **Payments** option is unrelated and not required. Never paste
+the bot token into Telegram messages, issues, or Git commits.
 
-### 3. 安裝 bridge
+### 3. Install the bridge
 
 ```bash
 cd ~/modelcorp/codex-tmux-telegram-bridge
@@ -62,7 +63,7 @@ cp .env.example .env
 chmod 600 .env
 ```
 
-編輯 `.env`，先填入 BotFather token，並指定 tmux target：
+Edit `.env`, add the BotFather token, and configure the tmux target:
 
 ```dotenv
 TELEGRAM_BOT_TOKEN=1234567890:replace-with-the-complete-token
@@ -73,59 +74,62 @@ TMUX_SOCKET=default
 TMUX_SESSION=codex
 ```
 
-如果你是用 `tmux -L codex ...` 建立 tmux，請改成
-`TMUX_SOCKET=codex`。
+If you created tmux with `tmux -L codex ...`, use `TMUX_SOCKET=codex`.
 
-### 4. 自動取得 Telegram user ID 與 chat ID
+### 4. Detect the Telegram user ID and chat ID
 
-確認已經在 bot 私人聊天傳過 `/start`，再執行：
+After sending `/start` in the bot's private chat, run:
 
 ```bash
 .venv/bin/python scripts/configure_telegram_ids.py --env-file .env
 ```
 
-工具只會選擇最新的私人 `/start`，將 user ID 與 chat ID 寫回 `.env`，
-不會顯示 token。
+The helper selects the latest private `/start` update and writes its user ID
+and chat ID to `.env`. It does not display the token.
 
-### 5. 驗證設定
+### 5. Validate the configuration
 
 ```bash
 .venv/bin/codex-tmux-telegram-bridge --env-file .env --check
 ```
 
-成功時會看到：
+On success, it prints:
 
 ```text
 configuration valid; exact target is pane %...
 ```
 
-`--check` 只檢查設定與 tmux target，不會向 Codex 輸入文字。
+`--check` only validates the configuration and tmux target. It does not send
+input to Codex.
 
-## 日常啟動與操作
+## Daily startup and operation
 
-每次要使用 bridge 時，在 Codex tmux 以外的另一個 SSH terminal 執行：
+Whenever you want to use the bridge, run it from a separate SSH terminal—not
+from inside the Codex tmux session:
 
 ```bash
 cd ~/modelcorp/codex-tmux-telegram-bridge
 .venv/bin/codex-tmux-telegram-bridge --env-file .env
 ```
 
-看到以下訊息後保持程序運行：
+Keep the process running after this message appears:
 
 ```text
 bridge started for tmux session codex
 ```
 
-現在可以在 bot 的私人 Telegram 聊天使用：
+You can now use the bot's private Telegram chat:
 
-- 普通文字：直接送進現有 Codex session；Codex 工作中也可以傳送 steering。
-- `/status`：確認 bridge、tmux session 與 Codex pane。
-- `/tail`：立即查看最近的 Codex terminal 輸出。
-- `/interrupt`：在 Codex 明確顯示 active work 時送出 Ctrl+C。
-- `/help`：顯示命令列表。
+- Ordinary text is sent directly to the existing Codex session. You can also
+  send steering instructions while Codex is working.
+- `/status` checks the bridge, tmux session, and Codex pane.
+- `/tail` immediately shows recent Codex terminal output.
+- `/interrupt` sends Ctrl+C when Codex visibly has active work.
+- `/help` shows the command list.
 
-停止 bridge：回到執行 bridge 的 terminal 按 `Ctrl+C`。這只會停止 Telegram
-bridge，不會停止或重啟 tmux/Codex。要回到同一個 Codex terminal：
+To stop the bridge, press `Ctrl+C` in the terminal where it is running. This
+stops only the Telegram bridge; it does not stop or restart tmux or Codex. To
+return to the same Codex terminal:
 
 ```bash
 tmux attach -t '=codex'
