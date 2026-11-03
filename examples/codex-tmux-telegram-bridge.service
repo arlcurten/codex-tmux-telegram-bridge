@@ -1,0 +1,20 @@
+[Unit]
+Description=Codex tmux Telegram bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/src/codex-tmux-telegram-bridge
+EnvironmentFile=%h/.config/codex-tmux-telegram-bridge.env
+ExecStart=%h/.venvs/codex-tmux-telegram-bridge/bin/codex-tmux-telegram-bridge --env-file /dev/null
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/state/codex-tmux-telegram-bridge
+
+[Install]
+WantedBy=default.target
