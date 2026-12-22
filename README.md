@@ -35,7 +35,7 @@ this session. To use a named socket instead, start tmux with
 ### 3. Install and configure the bridge
 
 ```bash
-cd ~/modelcorp/codex-tmux-telegram-bridge
+cd ~/[your_folder_name]/codex-tmux-telegram-bridge
 python3 -m venv .venv
 .venv/bin/python -m pip install -e .
 cp .env.example .env
