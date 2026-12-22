@@ -72,7 +72,7 @@ Verify the exact target without sending input to Codex:
 Start the bridge from a separate SSH terminal:
 
 ```bash
-cd ~/modelcorp/codex-tmux-telegram-bridge
+cd ~/[your_folder_name]/codex-tmux-telegram-bridge
 .venv/bin/codex-tmux-telegram-bridge --env-file .env
 ```
 
